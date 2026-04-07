@@ -1,0 +1,97 @@
+# =====================================================================
+# DEVELOPMENT PROFILE — application-development.yml
+# Active when: -Dspring.profiles.active=development
+# All external dependencies point to localhost (Docker Compose).
+# =====================================================================
+
+server:
+  port: 8080
+
+spring:
+
+  # ===== DATABASE (H2 in-memory) =====
+  datasource:
+    url: jdbc:h2:mem:bettingdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=MySQL
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+  liquibase:
+    enabled: true
+
+  # ===== KAFKA =====
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      retries: 3
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: betting-settlement-consumer-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        # Allow deserialization of our DTO from Kafka without type header
+        spring.json.trusted.packages: "com.practice.bettingsettlement.kafka.dto"
+        spring.json.value.default.type: "com.practice.bettingsettlement.kafka.dto.EventOutcomeMessage"
+
+  jackson:
+    serialization:
+      WRITE_DATES_AS_TIMESTAMPS: true
+      WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS: false
+
+# ===== ROCKETMQ STARTER PROPERTIES =====
+# The rocketmq-spring-boot-starter reads from rocketmq.* to auto-configure RocketMQTemplate.
+rocketmq:
+  name-server: localhost:9876
+  producer:
+    group: ${app.rocketmq.producer-group}
+    send-message-timeout: 3000
+    retry-times-when-send-failed: 3
+    retry-times-when-send-async-failed: 3
+    compress-message-body-threshold: 4096
+    max-message-size: 4194304
+
+# ===== TRANSACTIONAL OUTBOX RELAY =====
+outbox:
+  relay:
+    poll-interval-ms: 5000
+    max-retries: 5
+    # 100 rows is a safe default for development:
+    #   healthy RocketMQ (~50 ms/send)  → 100 × 50 ms  = ~5 s per trigger
+    #   degraded RocketMQ (~500 ms/send) → 100 × 500 ms = ~50 s per trigger (within lockAtMostFor)
+    # Increase to 200–500 in production if event bursts regularly exceed 100 bets per 5 s window.
+    batch-size: 100
+
+# ===== SHEDLOCK =====
+shedlock:
+  relay:
+    # Hold the lock for at most 1 minute. If a relay run takes longer than this the lock
+    # will be released automatically — another node may then start a new relay cycle.
+    lock-at-most-for: PT1M
+    # Even if the batch is empty and the method returns in milliseconds, hold the lock
+    # for at least 4 s so other nodes don't immediately trigger a redundant poll.
+    lock-at-least-for: PT4S
+
+# ===== LOGGING =====
+logging:
+  file:
+    path: ./logs
+  level:
+    com.practice.bettingsettlement: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.apache.kafka: INFO
+    org.apache.rocketmq: INFO

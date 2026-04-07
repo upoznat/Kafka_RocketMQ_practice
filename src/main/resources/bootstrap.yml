@@ -1,0 +1,178 @@
+spring:
+  application:
+    name: betting-settlement
+  jmx:
+    default-domain: ${spring.application.name}
+
+server:
+  servlet:
+    context-path: /${spring.application.name}
+
+# ===== MANAGEMENT / ACTUATOR =====
+management:
+  endpoints:
+    jmx:
+      domain: ${spring.application.name}
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+    prometheus:
+      enabled: true
+  server:
+    port: 28208
+
+# ===== EUREKA (base — overridden per profile below) =====
+eureka:
+  instance:
+    metadata-map:
+      management.context-path: ${spring.application.name}/actuator
+      management.server.port: ${management.server.port}
+
+# legacy Prometheus endpoint flag (Spring Boot 1.x compatibility flag, harmless in 2.x)
+endpoint:
+  prometheus:
+    enabled: true
+
+---
+# ===== TEST PROFILE =====
+# IMPROVEMENT: In Spring Cloud 2021.0.x (SB 2.7) the correct key is
+# spring.config.activate.on-profile instead of the deprecated spring.profiles.
+spring:
+  config:
+    activate:
+      on-profile: test
+  cloud:
+    config:
+      enabled: false
+
+eureka:
+  client:
+    enabled: false
+
+---
+# ===== DEVELOPMENT PROFILE =====
+spring:
+  config:
+    activate:
+      on-profile: development
+  cloud:
+    config:
+      # Cloud Config is disabled for local development — enable for staging/production.
+      enabled: false
+      discovery:
+        enabled: false
+        service-id: CONFIG-SERVICE
+      username: service
+      password: service!
+      fail-fast: true
+      retry:
+        initialInterval: 5000
+        maxAttempts: 2
+        maxInterval: 5000
+        multiplier: 1.0
+
+eureka:
+  client:
+    # Discovery disabled locally — flip to true when a local Eureka is running.
+    enabled: false
+    register-with-eureka: false
+    service-url:
+      defaultZone: http://${eureka.host:localhost}:${eureka.port:8761}/eureka/
+  instance:
+    metadata-map:
+      management.context-path: ${spring.application.name}/actuator
+    hostname: ${service.host:localhost}
+    ip-address: ${service.host:localhost}
+
+logging:
+  file:
+    path: /var/log/betting-settlement
+
+---
+# ===== STAGING PROFILE =====
+spring:
+  config:
+    activate:
+      on-profile: staging
+  cloud:
+    config:
+      discovery:
+        enabled: true
+        service-id: CONFIG-SERVICE
+      username: service
+      password: ${config_service_password}
+      fail-fast: true
+      retry:
+        initialInterval: 5000
+        maxAttempts: 2
+        maxInterval: 5000
+        multiplier: 1.0
+
+eureka:
+  client:
+    register-with-eureka: true
+    service-url:
+      defaultZone: http://${eureka.host1}:${eureka.port}/eureka/,http://${eureka.host2}:${eureka.port}/eureka/
+  instance:
+    metadata-map:
+      management.context-path: /actuator
+    hostname: ${service.host}
+    ip-address: ${service.host}
+    instance-id: ${service.host}:${spring.application.name}:${server.http.port}
+    non-secure-port: ${server.http.port}
+    nonSecurePortEnabled: true
+
+management:
+  server:
+    ssl:
+      enabled: false
+
+logging:
+  file:
+    path: /var/log/betting-settlement
+
+---
+# ===== PRODUCTION PROFILE =====
+spring:
+  config:
+    activate:
+      on-profile: production
+  cloud:
+    config:
+      discovery:
+        enabled: true
+        service-id: CONFIG-SERVICE
+      username: service
+      password: ${config_service_password}
+      fail-fast: true
+      retry:
+        initialInterval: 5000
+        maxAttempts: 2
+        maxInterval: 5000
+        multiplier: 1.0
+
+eureka:
+  client:
+    register-with-eureka: true
+    service-url:
+      defaultZone: http://${eureka.host1}:${eureka.port}/eureka/,http://${eureka.host2}:${eureka.port}/eureka/
+  instance:
+    metadata-map:
+      management.context-path: /actuator
+    hostname: ${service.host}
+    ip-address: ${service.host}
+    instance-id: ${service.host}:${spring.application.name}:${server.http.port}
+    non-secure-port: ${server.http.port}
+    nonSecurePortEnabled: true
+
+management:
+  server:
+    ssl:
+      enabled: false
+
+logging:
+  file:
+    path: /var/log/betting-settlement

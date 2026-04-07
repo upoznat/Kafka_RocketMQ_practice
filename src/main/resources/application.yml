@@ -1,0 +1,68 @@
+spring:
+  devtools:
+    restart:
+      enabled: false
+  liquibase:
+    enabled: true
+    contexts: ${spring.profiles.active}
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        SQL: ERROR
+
+spring.main.allow-bean-definition-overriding: true
+
+# ===== MANAGEMENT / ACTUATOR =====
+management:
+  endpoints:
+    web:
+      exposure:
+        include: '*'
+  security:
+    enabled: false
+  endpoint:
+    logfile:
+      enabled: true
+      external-file: ${logging.file.path:./logs}/${spring.application.name}/${spring.application.name}.log
+
+# ===== LOGGING =====
+logging:
+  level:
+    com.practice.bettingsettlement: DEBUG
+    org.hibernate.SQL: ERROR
+    org.apache.kafka: WARN
+    org.apache.rocketmq: WARN
+
+# ===== KAFKA TOPIC NAMES =====
+# Custom property namespace for topic names — injected via @Value in producer/consumer.
+kafka:
+  topics:
+    event-outcomes: event-outcomes
+
+# ===== TRANSACTIONAL OUTBOX RELAY =====
+outbox:
+  relay:
+    poll-interval-ms: 5000  # how often the relay wakes up to check for PENDING outbox events
+    max-retries: 5           # after this many failed send attempts, event is marked FAILED
+    batch-size: 100          # max PENDING rows loaded per trigger — see OutboxEventJob for reasoning
+
+# ===== SHEDLOCK =====
+# Distributed lock config for OutboxEventJob.
+# lockAtMostFor: max time the lock is held. Must exceed the worst-case batch processing time.
+#   100 rows × 3 s RocketMQ timeout = 300 s absolute worst case; PT1M covers normal degraded operation.
+# lockAtLeastFor: minimum lock duration. Prevents another node from polling immediately after
+#   this node finishes a fast (empty) batch — should be just under poll-interval-ms.
+shedlock:
+  relay:
+    lock-at-most-for: PT1M
+    lock-at-least-for: PT4S
+
+# ===== APP-LEVEL ROCKETMQ PROPERTIES =====
+# Custom namespace for our app-specific RocketMQ config (not the starter's rocketmq.* namespace).
+# Modeled after AMQProperties in bank-integration (which bound to spring.activemq.*).
+app:
+  rocketmq:
+    bet-settlements-topic: bet-settlements
+    producer-group: betting-settlement-producer-group
+    consumer-group: betting-settlement-consumer-group

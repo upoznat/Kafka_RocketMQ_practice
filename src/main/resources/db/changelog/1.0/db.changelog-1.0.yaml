@@ -1,0 +1,270 @@
+databaseChangeLog:
+
+  # =============================================================
+  # DDL — no context tag means this runs in ALL profiles.
+  # (Same pattern as bank-integration's 1.0 DDL changesets)
+  # =============================================================
+  - changeSet:
+      id: 1.0-create-bet-table
+      author: practice
+      changes:
+        - createTable:
+            tableName: bet
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: event_id
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: event_market_id
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+
+              # The winner the user bet on (not the actual winner — that comes from EventOutcome)
+              - column:
+                  name: event_winner_id
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: bet_amount
+                  type: DECIMAL(15, 2)
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  defaultValue: PENDING
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: created_at
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: settled_at
+                  type: DATETIME
+                  constraints:
+                    nullable: true
+
+        - createIndex:
+            tableName: bet
+            indexName: idx_bet_event_id_status
+            columns:
+              - column:
+                  name: event_id
+              - column:
+                  name: status
+
+        - createIndex:
+            tableName: bet
+            indexName: idx_bet_user_id
+            columns:
+              - column:
+                  name: user_id
+
+  # =============================================================
+  # Transactional Outbox table — stores BetSettlementMessages that are
+  # pending relay to RocketMQ. Written atomically with the DB bet read,
+  # then polled by OutboxEventRelay and forwarded to RocketMQ.
+  # =============================================================
+  - changeSet:
+      id: 1.0-create-outbox-event-table
+      author: practice
+      changes:
+        - createTable:
+            tableName: outbox_event
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+
+              - column:
+                  name: aggregate_id
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: event_type
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+
+              # JSON payload of BetSettlementMessage — TEXT to avoid size limits
+              - column:
+                  name: payload
+                  type: TEXT
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  defaultValue: PENDING
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: retry_count
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: created_at
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+
+              - column:
+                  name: processed_at
+                  type: DATETIME
+                  constraints:
+                    nullable: true
+
+        # Index on status so the relay poller query (WHERE status = 'PENDING') is fast
+        - createIndex:
+            tableName: outbox_event
+            indexName: idx_outbox_event_status
+            columns:
+              - column:
+                  name: status
+
+  # =============================================================
+  # ShedLock lock table — no context, runs in all profiles.
+  # Stores distributed scheduler locks so only one node executes
+  # a given @Scheduled method at a time.
+  # See: https://github.com/lukas-krecan/ShedLock
+  # =============================================================
+  - changeSet:
+      id: 1.0-create-shedlock-table
+      author: practice
+      changes:
+        - createTable:
+            tableName: shedlock
+            columns:
+              - column:
+                  name: name
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+
+              - column:
+                  name: lock_until
+                  type: TIMESTAMP(3)
+                  constraints:
+                    nullable: false
+
+              # Time the lock was acquired
+              - column:
+                  name: locked_at
+                  type: TIMESTAMP(3)
+                  constraints:
+                    nullable: false
+
+              # Hostname / node identifier that holds the lock
+              - column:
+                  name: locked_by
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+
+  # =============================================================
+  # DML — context: development — seed data for local testing.
+  # Only runs when spring.liquibase.contexts=development.
+  # Provides sample PENDING bets so you can immediately test
+  # the full flow via the POST /event-outcomes/publish endpoint.
+  # =============================================================
+  - changeSet:
+      id: 1.0-seed-sample-bets
+      author: practice
+      context: development
+      changes:
+        # Event EVT-001: "FC Barcelona vs Real Madrid"
+        # User 1 bet on TEAM_REAL (correct — will WIN when winner=TEAM_REAL)
+        - insert:
+            tableName: bet
+            columns:
+              - column: { name: user_id,         value: 1 }
+              - column: { name: event_id,         value: "EVT-001" }
+              - column: { name: event_market_id,  value: "MATCH_RESULT" }
+              - column: { name: event_winner_id,  value: "TEAM_REAL" }
+              - column: { name: bet_amount,       valueNumeric: 50.00 }
+              - column: { name: status,           value: "PENDING" }
+              - column: { name: created_at,       valueDate: "2026-04-01 10:00:00" }
+
+        # User 2 bet on TEAM_BARCA (wrong — will LOSE when winner=TEAM_REAL)
+        - insert:
+            tableName: bet
+            columns:
+              - column: { name: user_id,         value: 2 }
+              - column: { name: event_id,         value: "EVT-001" }
+              - column: { name: event_market_id,  value: "MATCH_RESULT" }
+              - column: { name: event_winner_id,  value: "TEAM_BARCA" }
+              - column: { name: bet_amount,       valueNumeric: 100.00 }
+              - column: { name: status,           value: "PENDING" }
+              - column: { name: created_at,       valueDate: "2026-04-01 10:05:00" }
+
+        # User 3 also bet on TEAM_REAL (will WIN)
+        - insert:
+            tableName: bet
+            columns:
+              - column: { name: user_id,         value: 3 }
+              - column: { name: event_id,         value: "EVT-001" }
+              - column: { name: event_market_id,  value: "MATCH_RESULT" }
+              - column: { name: event_winner_id,  value: "TEAM_REAL" }
+              - column: { name: bet_amount,       valueNumeric: 25.00 }
+              - column: { name: status,           value: "PENDING" }
+              - column: { name: created_at,       valueDate: "2026-04-01 10:10:00" }
+
+        # Event EVT-002: "Lakers vs Celtics" — separate event for additional testing
+        - insert:
+            tableName: bet
+            columns:
+              - column: { name: user_id,         value: 1 }
+              - column: { name: event_id,         value: "EVT-002" }
+              - column: { name: event_market_id,  value: "MATCH_RESULT" }
+              - column: { name: event_winner_id,  value: "TEAM_LAKERS" }
+              - column: { name: bet_amount,       valueNumeric: 200.00 }
+              - column: { name: status,           value: "PENDING" }
+              - column: { name: created_at,       valueDate: "2026-04-01 11:00:00" }
+
+        - insert:
+            tableName: bet
+            columns:
+              - column: { name: user_id,         value: 2 }
+              - column: { name: event_id,         value: "EVT-002" }
+              - column: { name: event_market_id,  value: "MATCH_RESULT" }
+              - column: { name: event_winner_id,  value: "TEAM_CELTICS" }
+              - column: { name: bet_amount,       valueNumeric: 75.00 }
+              - column: { name: status,           value: "PENDING" }
+              - column: { name: created_at,       valueDate: "2026-04-01 11:05:00" }

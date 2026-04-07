@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE configuration>
+<configuration scan="true">
+
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProperty scope="context" name="app.name"      source="spring.application.name" defaultValue="betting-settlement"/>
+    <springProperty scope="context" name="ACTIVE_PROFILE" source="spring.profiles.active"/>
+    <springProperty scope="context" name="LOG_PATH"       source="logging.file.path"       defaultValue="./logs"/>
+
+    <contextName>${HOSTNAME}</contextName>
+
+    <!-- ===== STDOUT (console) ===== -->
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <charset>utf8</charset>
+        </encoder>
+    </appender>
+
+    <!-- ===== Rolling file appender ===== -->
+    <appender name="file" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/${app.name}/${app.name}.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/${app.name}/arch/${app.name}.log.%d{dd-MM-yyyy}.%i.log.zip</fileNamePattern>
+            <maxHistory>15</maxHistory>
+            <timeBasedFileNamingAndTriggeringPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedFNATP">
+                <maxFileSize>5MB</maxFileSize>
+            </timeBasedFileNamingAndTriggeringPolicy>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d %5p [%t] %c{2}:%L - %m%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- ===== Logger levels ===== -->
+    <logger name="org.springframework.orm.jpa"           level="ERROR"/>
+    <logger name="org.springframework.transaction"       level="ERROR"/>
+    <logger name="org.springframework.kafka"             level="INFO"/>
+    <logger name="org.apache.kafka"                      level="WARN"/>
+    <logger name="org.apache.rocketmq"                   level="INFO"/>
+    <logger name="org.apache"                            level="INFO"/>
+    <logger name="com.sun"                               level="INFO"/>
+    <logger name="com.practice.bettingsettlement"        level="INFO"/>
+    <logger name="com.netflix.discovery.TimedSupervisorTask" level="OFF"/>
+    <logger name="org.hibernate.engine.jdbc.spi.SqlExceptionHelper" level="ON"/>
+
+    <!-- ===== Root logger ===== -->
+    <root level="INFO">
+        <!-- Console output for test and development profiles -->
+        <springProfile name="test, development">
+            <appender-ref ref="STDOUT"/>
+        </springProfile>
+        <!-- File output always -->
+        <appender-ref ref="file"/>
+    </root>
+
+</configuration>

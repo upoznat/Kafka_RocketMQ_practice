@@ -1,0 +1,48 @@
+# ===================================================================
+# TEST PROFILE — loaded when @ActiveProfiles("test") is set.
+# bootstrap.yml already disables Cloud Config and Eureka for "test".
+# ===================================================================
+
+spring:
+  # H2 in-memory database — separate name from dev to avoid conflicts.
+  datasource:
+    url: jdbc:h2:mem:bettingdb-test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    database-platform: org.hibernate.dialect.H2Dialect
+  h2:
+    console:
+      enabled: false
+
+  # Kafka consumer settings for integration tests.
+  # bootstrap-servers is overridden at the test class level via
+  # @EmbeddedKafka(bootstrapServersProperty = "spring.kafka.bootstrap-servers").
+  kafka:
+    consumer:
+      group-id: test-consumer-group
+      auto-offset-reset: earliest   # ensures consumer reads messages published before it subscribes
+      properties:
+        spring.json.trusted.packages: "com.practice.bettingsettlement.kafka.dto"
+
+  # Exclude RocketMQ auto-configuration entirely.
+  # This prevents the starter from connecting to a broker on startup.
+  # BetSettlementProducer is provided as @MockBean in integration tests;
+  # unit tests don't load a Spring context at all.
+  autoconfigure:
+    exclude:
+      - org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration
+
+# Placeholder — satisfies config binding; actual connection is suppressed by exclude above.
+rocketmq:
+  name-server: 127.0.0.1:9999
+
+# Set a large interval so the relay does not fire and mutate outbox state during tests.
+# Integration tests that specifically test the relay use OutboxEventJobTest (unit test).
+outbox:
+  relay:
+    poll-interval-ms: 99999
+    max-retries: 3
