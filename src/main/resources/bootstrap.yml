@@ -8,7 +8,6 @@ server:
   servlet:
     context-path: /${spring.application.name}
 
-# ===== MANAGEMENT / ACTUATOR =====
 management:
   endpoints:
     jmx:
@@ -24,22 +23,17 @@ management:
   server:
     port: 28208
 
-# ===== EUREKA (base — overridden per profile below) =====
 eureka:
   instance:
     metadata-map:
       management.context-path: ${spring.application.name}/actuator
       management.server.port: ${management.server.port}
 
-# legacy Prometheus endpoint flag (Spring Boot 1.x compatibility flag, harmless in 2.x)
 endpoint:
   prometheus:
     enabled: true
 
 ---
-# ===== TEST PROFILE =====
-# IMPROVEMENT: In Spring Cloud 2021.0.x (SB 2.7) the correct key is
-# spring.config.activate.on-profile instead of the deprecated spring.profiles.
 spring:
   config:
     activate:
@@ -53,14 +47,12 @@ eureka:
     enabled: false
 
 ---
-# ===== DEVELOPMENT PROFILE =====
 spring:
   config:
     activate:
       on-profile: development
   cloud:
     config:
-      # Cloud Config is disabled for local development — enable for staging/production.
       enabled: false
       discovery:
         enabled: false
@@ -76,7 +68,6 @@ spring:
 
 eureka:
   client:
-    # Discovery disabled locally — flip to true when a local Eureka is running.
     enabled: false
     register-with-eureka: false
     service-url:
@@ -92,7 +83,6 @@ logging:
     path: /var/log/betting-settlement
 
 ---
-# ===== STAGING PROFILE =====
 spring:
   config:
     activate:
@@ -135,7 +125,6 @@ logging:
     path: /var/log/betting-settlement
 
 ---
-# ===== PRODUCTION PROFILE =====
 spring:
   config:
     activate:
